@@ -275,7 +275,7 @@ jobs:
     steps:
       - uses: Dione-b/sororewind/.github/actions/replay@master
         with:
-          version: v0.2.0
+          version: v0.4.2
           network: testnet
           hashes: ${{ inputs.transaction_hash }}
 ```
@@ -348,12 +348,44 @@ tree, events, budget and footprint. The RPC source label is ignored so the
 same replay can be compared across providers. The exit status is `0` for
 equivalent reports, `2` for differences, or `1` for an input or output error.
 
+## Diagnosing a refused simulation
+
+A call that fails in simulation is never sent, so it has no hash. Pass the
+unsent transaction instead, as a `TransactionEnvelope` in base64 XDR:
+
+```bash
+sororewind --envelope AAAAAgAAAAB... --network testnet
+```
+
+```text
+error[SRW1004]: Contract returned an error
+ --> CBSNG…DLBKW::transfer()
+
+  error    BalanceDeauthorizedError (#11)
+  message  balance is deauthorized
+  cause    The token's issuer has not authorized one of the balances, or has revoked it.
+  help     Call the token's `authorized` function for the sender and the receiver.
+
+! refused in simulation, not compared with the network · testnet / ledger 6506860
+```
+
+The envelope goes to the RPC's `simulateTransaction`, which runs it on the
+latest ledger and never submits it. sororewind explains the events the RPC
+returns. This is weaker evidence than a replay: the network recorded no result,
+so there is nothing to compare, and a later simulation can give another answer.
+
+With the JavaScript SDK, build the call with `{ simulate: false }` and print
+`tx.raw.build().toXDR()`. `--trace`, `-v`, `--json` and `--wasm-debug` work as
+in a replay. The JSON document has `status: "simulation_failed"`, `network`,
+`rpc`, `ledger`, `diagnostic`, `failure`, `calls`, `diagnostics` and
+`replay.status: "not_compared"`.
+
 ## Exit codes
 
 | Code | Meaning |
 |------|---------|
-| `0`  | Replayed, and **matched** the network. |
-| `1`  | Couldn't replay: a bad hash or flag, an unreachable RPC, the wrong network, a transaction that succeeded or isn't Soroban, an unsupported protocol, missing state. |
+| `0`  | Replayed, and **matched** the network. With `--envelope`: the refused simulation was explained. |
+| `1`  | Couldn't replay: a bad hash or flag, an unreachable RPC, the wrong network, a transaction that succeeded or isn't Soroban, an unsupported protocol, missing state. With `--envelope`: the simulation succeeded, or the RPC gave no host error. |
 | `2`  | Replayed, but **diverged** from the network. |
 
 `2` is an answer, not a crash: you still get the full report, just read it
@@ -373,6 +405,7 @@ nothing else.
 | `--retries <N>` | How many times a failed RPC call is retried (0 to 10, default 3; `0` never retries). `SOROREWIND_RETRIES` sets it. |
 | `--deadline <SECONDS>` | How long the whole run may spend on the RPC, retries and waits included (1 to 86400; default none). A call still going then fails with `rpc_unreachable`. `SOROREWIND_DEADLINE` sets it. |
 | `--format <text\|json\|markdown\|html>` | How the report is written: the terminal diagnostic (`text`, default; `--trace` for the narrative), the JSON document, Markdown for a GitHub issue or PR, or one self-contained HTML file. See [Sharing a report](#sharing-a-report). |
+| `--envelope <XDR>` | Diagnose an unsent transaction that the RPC refuses in simulation, instead of a hash. See [Diagnosing a refused simulation](#diagnosing-a-refused-simulation). |
 | `--what-if-protocol <N>` | Also replay with the other embedded host and compare its result, budget and events with the primary replay. |
 | `--stage <decode\|state\|replay>` | Stop after the selected stage and print its output in text or JSON. |
 | `--json` | Same as `--format json`. |
@@ -444,7 +477,7 @@ into `jq`, feed it to CI, build tooling on top of it. The main fields:
 | `rpc` | Where the responses came from: scheme and host only (a path or query may hold an API key), or `fixture:<dir>`. |
 | `status` | Always `failed`: sororewind only replays failures. |
 | `findings` | What matters, most severe first, as `{ severity, summary, evidence }`, with optional catalog `guidance` (explanation, checks and a verification flag). `severity` is `error` (the transaction's own failure), `divergence` (the replay did not reproduce it; the summary names the probable cause), `warning` (an input may differ from what the transaction saw) or `limitation` (something could not be compared or reproduced). `evidence` lists the report fields it rests on, as paths into this document (`failure`, `probableCauses[0]`, `trust.caveats[2]`). The `--trace` narrative prints them at the top; `-v` adds the evidence. |
-| `diagnostic` | The primary failure, as the text output prints it but with identifiers whole: `{ code, severity, kind, message, location, details, cause, help, evidence }`. `code` and `kind` are from the table in [Reading the output](#reading-the-output); `severity` is `error`. `location` has the `contract` and `function` when known. `details` holds only the values relevant to the kind: always `result`, then `hostError` (`storage/ExceededLimit`), `key` and `keyContract`, `contractCode` and `errorName`, `causedBy` (`{ contractCode, name, function }`) or `hostMessage`. `cause` and `help` are catalog suggestions. `evidence.source` is `host_diagnostic` (the host error of a matching replay) or `result_code` (the network's result code alone); `outcomeReproduced` says whether the replay matched; `helpVerified` is always `false`; `footprintVerified` (footprint violations only) is `false`, since the key comes from the host's report and is not checked against the footprint. |
+| `diagnostic` | The primary failure, as the text output prints it but with identifiers whole: `{ code, severity, kind, message, location, details, cause, help, evidence }`. `code` and `kind` are from the table in [Reading the output](#reading-the-output); `severity` is `error`. `location` has the `contract` and `function` when known. `details` holds only the values relevant to the kind: always `result`, then `hostError` (`storage/ExceededLimit`), `key` and `keyContract`, `contractCode` and `errorName`, `causedBy` (`{ contractCode, name, function }`) or `hostMessage`. `cause` and `help` are catalog suggestions. `evidence.source` is `host_diagnostic` (the host error of a matching replay) or `result_code` (the network's result code alone), or `rpc_simulation` with `--envelope`; `outcomeReproduced` says whether the replay matched; `helpVerified` is always `false`; `footprintVerified` (footprint violations only) is `false`, since the key comes from the host's report and is not checked against the footprint. |
 | `replay` | The verdict in a line: `{ status, onChain, local, outcomeMatches, divergence }`. `status` is `trap_reproduced`, `failure_reproduced`, `execution_succeeded` or `replay_mismatch`. `outcomeMatches` compares the result codes only; the run can still diverge in its error, fee or events, which `status` and `divergence` report. |
 | `fidelity.match`, `fidelity.divergence` | Whether the replay matched, and if not, how it diverged: `result`, `error`, `fee` or `events`. |
 | `probableCauses` | On a divergence, the evidence that probably caused it, strongest first: `{ kind, subject, detail }` with `kind` one of `entry_drifted`, `setting_drifted`, `call_divergence`, `entry_ttl_drifted`, `entry_archived`, `entry_drift_unknown`, `setting_drift_unknown`, `entry_ext_missing`, `prng_seed_fixed`. Empty on a match, and when nothing points anywhere. |
@@ -539,6 +572,8 @@ contract that draws random numbers may diverge.
 
 Some transactions are out of reach. sororewind exits `1` and says why:
 
+- **Never sent.** A call refused in simulation has no hash. Use
+  [`--envelope`](#diagnosing-a-refused-simulation) for those.
 - **Too old.** The RPC no longer has the transaction, or the ledger it ran in.
 - **Another protocol.** A Soroban host only executes ledgers from its own
   protocol, and a build carries the previous and current ones
@@ -711,6 +746,7 @@ Each fixture comes from a `find_failed` category:
 | `auth-error`, `budget-error`, `contract-error`, `storage-error` | A transaction of that category. For `budget-error`, pick one whose result is `resource limit exceeded`. |
 | `refundable-fee` | A `budget-error` whose result is `insufficient refundable fee`. |
 | `nested-contract-error` | A `contract-error` raised by a WASM contract (the report names it: `contract error #17 · Limit`) whose call tree spans several contracts and levels. |
+| `token-*` | A `contract-error` raised by a Stellar Asset Contract, named `BalanceError` or `BalanceDeauthorizedError`. |
 | `rebuilt-entry` | A failure of a contract that rewrites its entries every few ledgers (an oracle's `write_prices`, for example) whose replay reports `N rebuilt`. |
 | `auth-check-auth` | An `auth-error` whose call tree, from `sororewind <TX_HASH> --trace`, shows a `__check_auth` call: a custom account contract rejected the signature. |
 | `mainnet-*` | A mainnet transaction, recorded with `--network mainnet`, that keeps the older embedded host covered while mainnet runs the previous protocol. |

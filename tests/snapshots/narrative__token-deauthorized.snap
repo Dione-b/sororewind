@@ -1,0 +1,26 @@
+---
+source: tests/narrative.rs
+expression: "common::transcript(&result, &human)"
+---
+--- exit code: 0
+sororewind  aa4835…91da  testnet
+ledger 6506548 · protocol 30 · 2026-12-29 15:00:01 UTC
+
+findings
+  error      the transaction failed: contract error #11 (BalanceDeauthorizedError) in transfer
+             The token's issuer has not authorized one of the balances, or has revoked it.
+             check (not verified): Call the token's `authorized` function for the sender and the receiver.
+
+✓ replay matches network
+  on-chain  trapped
+  local     trapped
+
+where it broke
+  contract error #11 · BalanceDeauthorizedError
+  "balance is deauthorized"
+  in CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer (depth 1)
+
+call tree
+CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR::submit(GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, [{address: CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW, amount: 10000000000, request_type: 3}])  (no return)
+    · VM call trapped with HostError [submit, contract error #11]
+└─ CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer(CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, 10000000000)  ✗

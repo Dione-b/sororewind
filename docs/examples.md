@@ -25,9 +25,10 @@ Expected output (exit status `0`).
 error[SRW1004]: Contract returned an error
  --> CDLZF…GCYSC::transfer()
 
-  error  BalanceError (#10)
-  cause  The transfer would put an account balance outside the token's permitted range.
-  help   Compare the attempted amount with the available balance and any account limits.
+  error    BalanceError (#10)
+  message  resulting balance is not within the allowed range [10000000, -15000000100, 9223372036854775807]
+  cause    The transfer would put an account balance outside the token's permitted range.
+  help     Compare the attempted amount with the available balance and any account limits.
 
 ✓ replay: trap reproduced · testnet / ledger 5672381
 ```
@@ -43,7 +44,7 @@ sororewind  dd1f9b…53db  testnet
 ledger 5672381 · protocol 30 · 2026-11-11 08:25:48 UTC
 
 findings
-  error      the transaction failed: contract error #10 in transfer
+  error      the transaction failed: contract error #10 (BalanceError) in transfer
              The transfer would put an account balance outside the token's permitted range.
              check (not verified): Compare the attempted amount with the available balance and any account limits.
 
@@ -94,7 +95,7 @@ sororewind  4420c1…03a0  testnet
 ledger 5678938 · protocol 30 · 2026-11-11 17:32:13 UTC
 
 findings
-  error      the transaction failed: contract error #17 in execute
+  error      the transaction failed: contract error #17 (Limit) in execute
              The contract returned an application-defined error.
              check (not verified): Check the named error in the contract spec and the innermost failing call's inputs.
 
@@ -461,6 +462,115 @@ where it broke
 call tree
 CD4KFB23CQLJ47RIPESVBTQ444R75M6QVEZULWXHHFYYZT7SS2VGXOPW::write_prices(GBV54BUAQBFAS6WIRKGURXXCMXWALH4OYBCYE75VBHROJLEKJ4LOZTFB, ["BTC"], 0x4254430000000000…(335 bytes))  ✗
     · VM call trapped with HostError [write_prices, storage error ExceededLimit]
+```
+
+## token-deauthorized
+
+The issuer froze the token held by a lending pool, so a withdrawal from the pool fails with `BalanceDeauthorizedError`.
+
+Original network `testnet` and transaction `aa48350649e999088ab9a3ca8807cd40154ff42ce8d9df5619f4359c66e791da`.
+
+```bash
+sororewind --fixture fixtures/token-deauthorized
+```
+
+Expected output (exit status `0`).
+
+```text
+error[SRW1004]: Contract returned an error
+ --> CBSNG…DLBKW::transfer()
+
+  error    BalanceDeauthorizedError (#11)
+  message  balance is deauthorized
+  cause    The token's issuer has not authorized one of the balances, or has revoked it.
+  help     Call the token's `authorized` function for the sender and the receiver.
+
+✓ replay: trap reproduced · testnet / ledger 6506548
+```
+
+With `--trace`, the narrative and the call tree:
+
+```bash
+sororewind --fixture fixtures/token-deauthorized --trace
+```
+
+```text
+sororewind  aa4835…91da  testnet
+ledger 6506548 · protocol 30 · 2026-12-29 15:00:01 UTC
+
+findings
+  error      the transaction failed: contract error #11 (BalanceDeauthorizedError) in transfer
+             The token's issuer has not authorized one of the balances, or has revoked it.
+             check (not verified): Call the token's `authorized` function for the sender and the receiver.
+
+✓ replay matches network
+  on-chain  trapped
+  local     trapped
+
+where it broke
+  contract error #11 · BalanceDeauthorizedError
+  "balance is deauthorized"
+  in CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer (depth 1)
+
+call tree
+CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR::submit(GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, [{address: CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW, amount: 10000000000, request_type: 3}])  (no return)
+    · VM call trapped with HostError [submit, contract error #11]
+└─ CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer(CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, 10000000000)  ✗
+```
+
+## token-insufficient-balance
+
+The issuer clawed back most of the token held by a lending pool, so a withdrawal fails with `BalanceError`: the message shows what is left and what was asked for.
+
+Original network `testnet` and transaction `eafccbb1dc82e2ff46167d7eeba488705b1f8769672ffd0e5fd55bcb82ffb41a`.
+
+```bash
+sororewind --fixture fixtures/token-insufficient-balance
+```
+
+Expected output (exit status `0`).
+
+```text
+error[SRW1004]: Contract returned an error
+ --> CBSNG…DLBKW::transfer()
+
+  error    BalanceError (#10)
+  message  balance is not sufficient to spend [{amount: 250000000000, authorized: true, clawback: true}, 300000000000]
+  cause    The holder has less of the token than the call tried to spend.
+  help     Compare the balance and the amount in the message, in the token's smallest unit.
+
+✓ replay: trap reproduced · testnet / ledger 6506551
+```
+
+With `--trace`, the narrative and the call tree:
+
+```bash
+sororewind --fixture fixtures/token-insufficient-balance --trace
+```
+
+```text
+sororewind  eafccb…b41a  testnet
+ledger 6506551 · protocol 30 · 2026-12-29 15:00:16 UTC
+
+findings
+  error      the transaction failed: contract error #10 (BalanceError) in transfer
+             The holder has less of the token than the call tried to spend.
+             check (not verified): Compare the balance and the amount in the message, in the token's smallest unit.
+             check (not verified): Check whether the issuer clawed back part of the balance.
+
+✓ replay matches network
+  on-chain  trapped
+  local     trapped
+
+where it broke
+  contract error #10 · BalanceError
+  "balance is not sufficient to spend [{amount: 250000000000, authorized: true, clawback: true}, 300000000000]"
+  in CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer (depth 1)
+
+call tree
+CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR::submit(GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, [{address: CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW, amount: 300000000000, request_type: 3}])  (no return)
+    · VM call trapped with HostError [submit, contract error #10]
+└─ CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer(CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, 300000000000)  ✗
 ```
 
 ## mainnet-auth-error

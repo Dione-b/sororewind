@@ -14,6 +14,27 @@ and can change between releases.
 
 ## [Unreleased]
 
+### Added
+
+- Specific guidance for two Stellar Asset Contract failures: a balance lower
+  than the amount (`token-insufficient-balance`) and a balance the issuer has
+  not authorized (`token-deauthorized`).
+- `diagnostic.details.hostMessage`, and a `message` line in the compact
+  output, for Stellar Asset Contract errors.
+- `--envelope <XDR>` diagnoses an unsent transaction that the RPC refuses in
+  simulation. There is no network result to compare with, and the output says
+  so. For the library, `RewindError`, `Step` and `diagnostic::EvidenceSource`
+  have new variants.
+
+### Changed
+
+- The finding for a contract error includes its name, when known.
+
+### Security
+
+- Updated `url`, `serde_json` and the hosts' `curve25519-dalek` to versions
+  without known advisories.
+
 ## [0.4.2] - 2026-11-21
 
 ### Fixed

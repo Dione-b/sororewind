@@ -14,6 +14,7 @@ use crate::diagnostic::{Code, Diagnostic, EvidenceSource, ReplayStatus};
 use crate::findings::Severity;
 use crate::replay::{Divergence, PrngSeed};
 use crate::report::Report;
+use crate::simulate::Simulation;
 use crate::story::{Call, Failure};
 
 /// How much of the report the text shows. Derived from `--trace` and `-v`.
@@ -248,7 +249,27 @@ pub fn human(report: &Report, color: bool, detail: Detail) -> String {
 /// replay's verdict. Everything comes from [`Report::diagnostic`] and
 /// [`Report::replay`]; identifiers are shortened here and only here.
 fn write_compact(out: &mut impl Write, report: &Report, p: &Palette) -> fmt::Result {
-    let diagnostic = &report.diagnostic;
+    write_diagnostic(out, &report.diagnostic, p)?;
+    replay_line(out, report, p)?;
+    if let Some(what_if) = &report.what_if {
+        writeln!(
+            out,
+            "{}",
+            p.dim(&format!(
+                "  what-if protocol {} (non-faithful): {}",
+                what_if.protocol,
+                what_if_lines(report, what_if)
+                    .first()
+                    .map_or(String::new(), |line| safe(line))
+            ))
+        )?;
+    }
+    Ok(())
+}
+
+/// The compiler-style error, its location and its labelled lines, with the
+/// blank line that sets the verdict apart.
+fn write_diagnostic(out: &mut impl Write, diagnostic: &Diagnostic, p: &Palette) -> fmt::Result {
     writeln!(
         out,
         "{}{}",
@@ -279,22 +300,49 @@ fn write_compact(out: &mut impl Write, report: &Report, p: &Palette) -> fmt::Res
             writeln!(out, "  {}  {value}", p.bold(&format!("{label:<width$}")))?;
         }
     }
-    writeln!(out)?;
-    replay_line(out, report, p)?;
-    if let Some(what_if) = &report.what_if {
-        writeln!(
-            out,
-            "{}",
-            p.dim(&format!(
-                "  what-if protocol {} (non-faithful): {}",
-                what_if.protocol,
-                what_if_lines(report, what_if)
-                    .first()
-                    .map_or(String::new(), |line| safe(line))
-            ))
-        )?;
+    writeln!(out)
+}
+
+/// The text of a refused simulation: the diagnostic and, beyond
+/// [`Detail::Compact`], where it broke and the call tree.
+#[doc(hidden)]
+pub fn simulation(simulation: &Simulation, color: bool, detail: Detail) -> String {
+    let mut out = String::new();
+    // Writing into a `String` cannot fail.
+    let _ = write_simulation(&mut out, simulation, &Palette { on: color }, detail);
+    out
+}
+
+fn write_simulation(
+    out: &mut impl Write,
+    simulation: &Simulation,
+    p: &Palette,
+    detail: Detail,
+) -> fmt::Result {
+    write_diagnostic(out, &simulation.diagnostic, p)?;
+    if detail > Detail::Compact {
+        if let Some(failure) = &simulation.story.failure {
+            where_it_broke(out, failure, p, detail)?;
+        }
+        call_tree(out, &simulation.story.calls, p, detail)?;
     }
-    Ok(())
+    if detail >= Detail::Diagnostics {
+        writeln!(out, "{}", p.bold("diagnostics (simulation)"))?;
+        for line in &simulation.diagnostics.simulation {
+            writeln!(out, "  {}", safe(line))?;
+        }
+        writeln!(out)?;
+    }
+    writeln!(
+        out,
+        "{}{}",
+        p.yellow("! refused in simulation, not compared with the network"),
+        p.dim(&format!(
+            " · {} / ledger {}",
+            safe(&simulation.network),
+            simulation.ledger
+        ))
+    )
 }
 
 /// The labelled lines under the location: only those the diagnostic's kind
@@ -328,6 +376,9 @@ fn compact_fields(diagnostic: &Diagnostic) -> Vec<(&'static str, String)> {
                         None => format!("contract error #{code}"),
                     },
                 ));
+            }
+            if let Some(message) = &details.host_message {
+                fields.push(("message", abbreviate_ids(&safe(message))));
             }
         }
         _ => {

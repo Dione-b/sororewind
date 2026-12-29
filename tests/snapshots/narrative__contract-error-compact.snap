@@ -6,8 +6,9 @@ expression: "common::transcript(&result, &compact)"
 error[SRW1004]: Contract returned an error
  --> CDLZF…GCYSC::transfer()
 
-  error  BalanceError (#10)
-  cause  The transfer would put an account balance outside the token's permitted range.
-  help   Compare the attempted amount with the available balance and any account limits.
+  error    BalanceError (#10)
+  message  resulting balance is not within the allowed range [10000000, -15000000100, 9223372036854775807]
+  cause    The transfer would put an account balance outside the token's permitted range.
+  help     Compare the attempted amount with the available balance and any account limits.
 
 ✓ replay: trap reproduced · testnet / ledger 5672381

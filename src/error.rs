@@ -191,6 +191,21 @@ pub enum RewindError {
         hash: TxHash,
     },
 
+    /// The unsent transaction simulates without an error.
+    #[error(
+        "the simulation succeeded on the RPC's latest ledger, so there is no failure to explain"
+    )]
+    SimulationSucceeded,
+
+    /// The RPC refused the unsent transaction without a host error.
+    #[error(
+        "the RPC could not simulate the transaction, and reported no host error to explain: {reason}"
+    )]
+    SimulationRefused {
+        /// The RPC's message.
+        reason: String,
+    },
+
     /// A ledger header needed for replay is outside the RPC's retention window.
     #[error(
         "the RPC has no ledger {sequence} in its retention window; \
@@ -411,6 +426,8 @@ impl RewindError {
             RewindError::NeverReachedHost { .. } => "never_reached_host",
             RewindError::ProtocolMismatch { .. } => "protocol_mismatch",
             RewindError::NotAFailure { .. } => "not_a_failure",
+            RewindError::SimulationSucceeded => "simulation_succeeded",
+            RewindError::SimulationRefused { .. } => "simulation_refused",
             RewindError::LedgerUnavailable { .. } => "ledger_unavailable",
             RewindError::ConfigSettingMissing { .. } => "config_setting_missing",
             RewindError::ConfigSettingMalformed { .. } => "config_setting_malformed",
@@ -456,6 +473,8 @@ impl RewindError {
             RewindError::NotSoroban { .. }
             | RewindError::NeverReachedHost { .. }
             | RewindError::NotAFailure { .. }
+            | RewindError::SimulationSucceeded
+            | RewindError::SimulationRefused { .. }
             | RewindError::XdrDecode { .. }
             | RewindError::Base64 { .. }
             | RewindError::MissingField { .. } => Stage::Decode,

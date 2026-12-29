@@ -5,7 +5,7 @@
 //! nothing upstream quietly substituted a guess for a fact. [`run`] keeps that
 //! order on one screen; each stage is a function with a typed result.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::culprit;
 use crate::display;
@@ -342,20 +342,36 @@ struct Fetched {
     network: NetworkId,
 }
 
+/// The network the RPC serves, or an error when it is not the `expected` one.
+pub(crate) async fn checked_network(
+    rpc: &RpcClient,
+    expected: Option<Network>,
+) -> Result<NetworkId> {
+    check_network(rpc, &rpc.network().await?.passphrase, expected)
+}
+
+fn check_network(
+    rpc: &RpcClient,
+    passphrase: &str,
+    expected: Option<Network>,
+) -> Result<NetworkId> {
+    // The passphrase is the network's identity; `--network` is only a claim.
+    let network = NetworkId::from_passphrase(passphrase);
+    match expected {
+        Some(expected) if network != NetworkId::Known(expected) => {
+            Err(RewindError::NetworkMismatch {
+                expected,
+                actual: network,
+                origin: rpc.origin(),
+            })
+        }
+        _ => Ok(network),
+    }
+}
+
 async fn fetch(rpc: &RpcClient, request: &Request) -> Result<Fetched> {
     let (raw, info) = tokio::try_join!(rpc.get_transaction(&request.hash), rpc.network())?;
-
-    // The passphrase is the network's identity; `--network` is only a claim.
-    let network = NetworkId::from_passphrase(&info.passphrase);
-    if let Some(expected) = request.network
-        && network != NetworkId::Known(expected)
-    {
-        return Err(RewindError::NetworkMismatch {
-            expected,
-            actual: network,
-            origin: rpc.origin(),
-        });
-    }
+    let network = check_network(rpc, &info.passphrase, request.network)?;
 
     match raw.status {
         TxStatus::Failed => Ok(Fetched {
@@ -407,8 +423,7 @@ fn embedded_host(
     })
 }
 
-/// Build the call tree and give the contract error behind the failure, the
-/// fatal one or the one a host error wraps, its name.
+/// Build the call tree and name the contract error behind the failure.
 async fn narrate(
     rpc: &RpcClient,
     request: &Request,
@@ -416,20 +431,32 @@ async fn narrate(
     outcome: &ReplayOutcome,
 ) -> Result<Story> {
     let mut story = Story::build(&outcome.diagnostics, outcome.error.as_ref());
+    name_errors(rpc, request.wasm_debug.as_deref(), Some(state), &mut story).await?;
+    Ok(story)
+}
+
+/// Give the contract error behind the failure, the fatal one or the one a
+/// host error wraps, the name its contract declares.
+pub(crate) async fn name_errors(
+    rpc: &RpcClient,
+    wasm_debug: Option<&Path>,
+    state: Option<&Reconstructed>,
+    story: &mut Story,
+) -> Result<()> {
     let Some(failure) = &story.failure else {
-        return Ok(story);
+        return Ok(());
     };
     // The contract the error was raised in, falling back to the outermost
     // call when the failure happened before any frame opened.
     let (code, contract) = match (&failure.cause, failure.contract_code) {
         (Some(cause), _) => (cause.contract_code, cause.contract.clone()),
         (None, Some(code)) => (code, failure.contract.clone()),
-        (None, None) => return Ok(story),
+        (None, None) => return Ok(()),
     };
     let contract = contract.or_else(|| story.calls.first().and_then(|call| call.contract.clone()));
 
-    let Some(found) = error_name(rpc, request, state, contract.as_deref(), code).await? else {
-        return Ok(story);
+    let Some(found) = error_name(rpc, wasm_debug, state, contract.as_deref(), code).await? else {
+        return Ok(());
     };
     if let Some(failure) = &mut story.failure {
         match &mut failure.cause {
@@ -443,7 +470,7 @@ async fn narrate(
             }
         }
     }
-    Ok(story)
+    Ok(())
 }
 
 /// The name `contract` declares for error `code`, and where it was read from.
@@ -453,17 +480,17 @@ async fn narrate(
 /// value of printing `InsufficientBalance` instead of `#3`.
 async fn error_name(
     rpc: &RpcClient,
-    request: &Request,
-    state: &Reconstructed,
+    wasm_debug: Option<&Path>,
+    state: Option<&Reconstructed>,
     contract: Option<&str>,
     code: u32,
 ) -> Result<Option<spec::ErrorName>> {
-    let (names, source) = match &request.wasm_debug {
+    let (names, source) = match wasm_debug {
         Some(path) => {
             let wasm = tokio::fs::read(path)
                 .await
                 .map_err(|source| RewindError::WasmFile {
-                    path: path.clone(),
+                    path: path.to_path_buf(),
                     source,
                 })?;
             (
@@ -568,10 +595,7 @@ fn assemble(run: Replayed<'_>) -> Report {
         what_if: run.what_if,
         hash: run.tx.hash.clone(),
         fee_bump: run.tx.fee_bump,
-        network: match &run.network {
-            NetworkId::Known(network) => network.name().to_string(),
-            NetworkId::Custom(passphrase) => passphrase.clone(),
-        },
+        network: run.network.label(),
         rpc: run.rpc.origin(),
         ledger: run.ledger.sequence,
         protocol: run.ledger.protocol,

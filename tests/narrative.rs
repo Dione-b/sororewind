@@ -71,6 +71,8 @@ async fn check(name: &str, expected: Outcome) {
         "nested-contract-error" => "contract-error",
         "rebuilt-entry" | "storage-error" => "footprint",
         "refundable-fee" => "refundable-fee",
+        "token-deauthorized" => "token-deauthorized",
+        "token-insufficient-balance" => "token-insufficient-balance",
         _ => panic!("set the expected catalog coverage for {name}"),
     };
     assert_eq!(guidance["id"], expected_guidance, "{name}");
@@ -81,7 +83,10 @@ async fn check(name: &str, expected: Outcome) {
         "storage-error" | "rebuilt-entry" => "SRW1001",
         "auth-check-auth" | "auth-error" | "mainnet-auth-error" => "SRW1002",
         "budget-error" => "SRW1003",
-        "contract-error" | "nested-contract-error" => "SRW1004",
+        "contract-error"
+        | "nested-contract-error"
+        | "token-deauthorized"
+        | "token-insufficient-balance" => "SRW1004",
         "refundable-fee" => "SRW1007",
         _ => panic!("set the expected diagnostic code for {name}"),
     };
@@ -140,6 +145,10 @@ fixtures! {
     // Five contracts, calls three levels deep, a log with arguments, and a
     // contract error named from the failing contract's own spec.
     nested_contract_error: "nested-contract-error" => Matched,
+    // The issuer froze the pool that held the token, then the withdrawal ran.
+    token_deauthorized: "token-deauthorized" => Matched,
+    // The issuer clawed back most of the pool's balance before a withdrawal.
+    token_insufficient_balance: "token-insufficient-balance" => Matched,
     // Protocol 29, replayed by the older embedded host.
     mainnet_auth_error: "mainnet-auth-error" => Matched,
 }

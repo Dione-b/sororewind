@@ -83,6 +83,13 @@ pub struct Failure {
     pub call_index: Option<usize>,
 }
 
+impl Failure {
+    /// The error is one the Stellar Asset Contract itself declares.
+    pub fn is_stellar_asset_error(&self) -> bool {
+        self.name_origin.as_deref() == Some(crate::spec::STELLAR_ASSET_ORIGIN)
+    }
+}
+
 /// A contract error the fatal host error was raised in response to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +248,21 @@ impl Story {
 
         Story { failure, calls }
     }
+}
+
+/// The error each `error` diagnostic carries, oldest first.
+pub(crate) fn errors(events: &[DiagnosticEvent]) -> Vec<ScError> {
+    events
+        .iter()
+        .filter_map(|event| {
+            let (topics, _) = event_parts(&event.event);
+            topics
+                .first()
+                .and_then(symbol)
+                .filter(|kind| kind == "error")?;
+            topics.get(1).and_then(sc_error)
+        })
+        .collect()
 }
 
 /// The message of the `error` diagnostic the host emits, from the caller,

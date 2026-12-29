@@ -25,3 +25,14 @@ fn the_release_is_only_published_once_the_checks_pass() {
          re-apply the hand edit described there after `dist generate`:\n{host}"
     );
 }
+
+/// The README ships with the release, so its Action example must use it.
+#[test]
+fn the_readme_action_example_uses_this_version() {
+    let expected = concat!("          version: v", env!("CARGO_PKG_VERSION"), "\n");
+    assert!(
+        include_str!("../README.md").contains(expected),
+        "set the Action's version in the README example to v{}",
+        env!("CARGO_PKG_VERSION")
+    );
+}

@@ -98,6 +98,17 @@ impl NetworkId {
     }
 }
 
+impl NetworkId {
+    /// How the JSON document names the network: its name, or the passphrase
+    /// of one sororewind has no name for.
+    pub(crate) fn label(&self) -> String {
+        match self {
+            NetworkId::Known(network) => network.name().to_string(),
+            NetworkId::Custom(passphrase) => passphrase.clone(),
+        }
+    }
+}
+
 impl fmt::Display for NetworkId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

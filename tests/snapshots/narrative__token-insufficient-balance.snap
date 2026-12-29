@@ -1,0 +1,27 @@
+---
+source: tests/narrative.rs
+expression: "common::transcript(&result, &human)"
+---
+--- exit code: 0
+sororewind  eafccb…b41a  testnet
+ledger 6506551 · protocol 30 · 2026-12-29 15:00:16 UTC
+
+findings
+  error      the transaction failed: contract error #10 (BalanceError) in transfer
+             The holder has less of the token than the call tried to spend.
+             check (not verified): Compare the balance and the amount in the message, in the token's smallest unit.
+             check (not verified): Check whether the issuer clawed back part of the balance.
+
+✓ replay matches network
+  on-chain  trapped
+  local     trapped
+
+where it broke
+  contract error #10 · BalanceError
+  "balance is not sufficient to spend [{amount: 250000000000, authorized: true, clawback: true}, 300000000000]"
+  in CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer (depth 1)
+
+call tree
+CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR::submit(GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, [{address: CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW, amount: 300000000000, request_type: 3}])  (no return)
+    · VM call trapped with HostError [submit, contract error #10]
+└─ CBSNG6NIFXYMQM65ACTAF2MPXHV6W3Y2JKQIDSLIM4KOL23B2AUDLBKW::transfer(CDZPYJGCGUAOTDJX6RCCNZHYCWLMXOK67KIP4OLFBDT6YK2TEVCTVRYR, GAMPPOZ2XFGZPNLHLIYKRWH2HYY5TYNTPIIHPXWKSU7CIQWES3KRKRBE, 300000000000)  ✗
