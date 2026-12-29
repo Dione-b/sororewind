@@ -329,6 +329,9 @@ fn compact_fields(diagnostic: &Diagnostic) -> Vec<(&'static str, String)> {
                     },
                 ));
             }
+            if let Some(message) = &details.host_message {
+                fields.push(("message", abbreviate_ids(&safe(message))));
+            }
         }
         _ => {
             if let Some(cause) = &details.caused_by {

@@ -83,6 +83,13 @@ pub struct Failure {
     pub call_index: Option<usize>,
 }
 
+impl Failure {
+    /// The error is one the Stellar Asset Contract itself declares.
+    pub fn is_stellar_asset_error(&self) -> bool {
+        self.name_origin.as_deref() == Some(crate::spec::STELLAR_ASSET_ORIGIN)
+    }
+}
+
 /// A contract error the fatal host error was raised in response to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

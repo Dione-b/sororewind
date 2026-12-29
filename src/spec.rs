@@ -51,7 +51,7 @@ impl ErrorNames {
             [] => None,
             [(_, case)] if self.builtin => Some(ErrorName {
                 name: case.clone(),
-                origin: "the Stellar Asset Contract's built-in errors".to_string(),
+                origin: STELLAR_ASSET_ORIGIN.to_string(),
             }),
             [(error_enum, case)] => Some(ErrorName {
                 name: case.clone(),
@@ -76,6 +76,10 @@ impl ErrorNames {
         self.lookup(code).map(|found| found.name)
     }
 }
+
+/// [`ErrorName::origin`] of the Stellar Asset Contract's own errors, whose
+/// numbers and names other contracts may reuse with another meaning.
+pub const STELLAR_ASSET_ORIGIN: &str = "the Stellar Asset Contract's built-in errors";
 
 /// The errors of the built-in Stellar Asset Contract, which has no WASM and
 /// so no spec: `ContractError` in soroban-env-host's

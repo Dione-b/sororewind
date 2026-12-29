@@ -1,0 +1,14 @@
+---
+source: tests/narrative.rs
+expression: "common::transcript(&result, &compact)"
+---
+--- exit code: 0
+error[SRW1004]: Contract returned an error
+ --> CBSNG…DLBKW::transfer()
+
+  error    BalanceDeauthorizedError (#11)
+  message  balance is deauthorized
+  cause    The token's issuer has not authorized one of the balances, or has revoked it.
+  help     Call the token's `authorized` function for the sender and the receiver.
+
+✓ replay: trap reproduced · testnet / ledger 6506548

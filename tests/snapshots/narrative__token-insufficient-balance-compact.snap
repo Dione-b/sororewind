@@ -1,0 +1,14 @@
+---
+source: tests/narrative.rs
+expression: "common::transcript(&result, &compact)"
+---
+--- exit code: 0
+error[SRW1004]: Contract returned an error
+ --> CBSNG…DLBKW::transfer()
+
+  error    BalanceError (#10)
+  message  balance is not sufficient to spend [{amount: 250000000000, authorized: true, clawback: true}, 300000000000]
+  cause    The holder has less of the token than the call tried to spend.
+  help     Compare the balance and the amount in the message, in the token's smallest unit.
+
+✓ replay: trap reproduced · testnet / ledger 6506551

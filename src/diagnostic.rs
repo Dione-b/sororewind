@@ -191,7 +191,8 @@ pub struct Details {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caused_by: Option<CausedBy>,
     /// The message the host attached to the error, for kinds whose details
-    /// say nothing else about it.
+    /// say nothing else about it and for Stellar Asset Contract errors, whose
+    /// message carries the values at fault.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_message: Option<String>,
 }
@@ -401,6 +402,11 @@ fn fill(details: &mut Details, code: Code, failure: &Failure) {
         Code::ContractError => {
             details.contract_code = failure.contract_code;
             details.error_name = failure.name.clone();
+            // The built-in token's messages carry the values at fault; a
+            // contract's own errors only repeat that it failed.
+            if failure.is_stellar_asset_error() && !failure.message.is_empty() {
+                details.host_message = Some(failure.message.clone());
+            }
         }
         Code::BudgetExceeded
         | Code::MissingStorage

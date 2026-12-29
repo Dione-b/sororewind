@@ -124,13 +124,20 @@ fn on_chain_failure(inputs: &Inputs<'_>) -> Finding {
                 .function
                 .as_ref()
                 .map_or(String::new(), |function| format!(" in {function}"));
+            let name = failure
+                .name
+                .as_ref()
+                .map_or(String::new(), |name| format!(" ({name})"));
             let mut evidence = vec!["failure".to_string()];
             if failure.cause.is_some() {
                 evidence.push("failure.cause".to_string());
             }
             Finding {
                 severity: Severity::Error,
-                summary: format!("the transaction failed: {}{place}", failure.description),
+                summary: format!(
+                    "the transaction failed: {}{name}{place}",
+                    failure.description
+                ),
                 guidance: None,
                 evidence,
             }

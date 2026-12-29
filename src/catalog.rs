@@ -12,6 +12,11 @@ enum Pattern {
         diagnostic: Option<&'static str>,
         wrapped: bool,
     },
+    /// An error the Stellar Asset Contract itself declares.
+    StellarAsset {
+        named: &'static str,
+        diagnostic: Option<&'static str>,
+    },
 }
 
 impl Pattern {
@@ -30,6 +35,11 @@ impl Pattern {
                     && named.is_none_or(|name| failure.name.as_deref() == Some(name))
                     && diagnostic.is_none_or(|phrase| failure.message.contains(phrase))
                     && (!wrapped || failure.cause.is_some())
+            }),
+            Self::StellarAsset { named, diagnostic } => failure.is_some_and(|failure| {
+                failure.is_stellar_asset_error()
+                    && failure.name.as_deref() == Some(*named)
+                    && diagnostic.is_none_or(|phrase| failure.message.contains(phrase))
             }),
         }
     }
@@ -164,6 +174,31 @@ const CATALOG: &[Entry] = &[
         ),
     },
     Entry {
+        pattern: Pattern::StellarAsset {
+            named: "BalanceError",
+            diagnostic: Some("not sufficient to spend"),
+        },
+        guidance: Guidance::unverified(
+            "token-insufficient-balance",
+            "The holder has less of the token than the call tried to spend.",
+            &[
+                "Compare the balance and the amount in the message, in the token's smallest unit.",
+                "Check whether the issuer clawed back part of the balance.",
+            ],
+        ),
+    },
+    Entry {
+        pattern: Pattern::StellarAsset {
+            named: "BalanceDeauthorizedError",
+            diagnostic: None,
+        },
+        guidance: Guidance::unverified(
+            "token-deauthorized",
+            "The token's issuer has not authorized one of the balances, or has revoked it.",
+            &["Call the token's `authorized` function for the sender and the receiver."],
+        ),
+    },
+    Entry {
         pattern: rule("contract", None),
         guidance: Guidance::unverified(
             "contract-error",
@@ -185,8 +220,50 @@ pub(crate) fn lookup(inputs: &Inputs<'_>) -> Option<(Guidance, &'static str)> {
         .map(|entry| {
             let evidence = match entry.pattern {
                 Pattern::Result(_) => "result.onchain",
-                Pattern::Failure { .. } => "failure",
+                Pattern::Failure { .. } | Pattern::StellarAsset { .. } => "failure",
             };
             (entry.guidance.clone(), evidence)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spec::STELLAR_ASSET_ORIGIN;
+    use crate::story::Story;
+    use crate::test_support::error_event;
+    use stellar_xdr::ScError;
+
+    fn guidance(code: u32, name: &str, origin: &str, message: &str) -> &'static str {
+        let error = ScError::Contract(code);
+        let mut failure = Story::build(&[error_event(None, error.clone(), message)], Some(&error))
+            .failure
+            .unwrap();
+        failure.name = Some(name.to_string());
+        failure.name_origin = Some(origin.to_string());
+        CATALOG
+            .iter()
+            .find(|entry| entry.pattern.matches("trapped", Some(&failure)))
+            .unwrap()
+            .guidance
+            .id
+    }
+
+    #[test]
+    fn token_guidance_is_only_for_the_stellar_asset_contract() {
+        let spend = "balance is not sufficient to spend";
+        for (code, name, message, expected) in [
+            (10, "BalanceError", spend, "token-insufficient-balance"),
+            (11, "BalanceDeauthorizedError", "", "token-deauthorized"),
+        ] {
+            assert_eq!(
+                guidance(code, name, STELLAR_ASSET_ORIGIN, message),
+                expected
+            );
+            assert_eq!(
+                guidance(code, name, "spec enum Error", message),
+                "contract-error"
+            );
+        }
+    }
 }
