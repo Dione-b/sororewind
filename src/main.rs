@@ -138,6 +138,14 @@ async fn main() -> ExitCode {
         };
         return print_result(printed, format, sororewind::EXIT_OK);
     }
+    if let Some(envelope) = &cli.envelope {
+        let format = cli.output_format();
+        let printed = match config {
+            Ok(()) => simulate(&cli, envelope).await,
+            Err(error) => Err(error),
+        };
+        return print_result(printed, format, sororewind::EXIT_OK);
+    }
     let result = match config {
         Ok(()) => run(&cli).await,
         Err(error) => Err(error),
@@ -153,6 +161,45 @@ async fn main() -> ExitCode {
     });
 
     print_result(printed, format, code)
+}
+
+async fn simulate(cli: &Cli, envelope: &str) -> Result<()> {
+    use sororewind::render::Format;
+
+    let format = cli.output_format();
+    if !matches!(format, Format::Text | Format::Json) {
+        return Err(sororewind::RewindError::InvalidOption {
+            name: "format",
+            reason: "--envelope supports text and json".into(),
+        });
+    }
+    let progress: &dyn Progress = if cli.show_progress(std::io::stderr().is_terminal()) {
+        &StderrProgress
+    } else {
+        &Silent
+    };
+    let request = sororewind::simulate::Request {
+        envelope: envelope.to_string(),
+        network: cli.network,
+        wasm_debug: cli.wasm_debug.clone(),
+    };
+    let simulation = sororewind::simulate::run(&cli.live_rpc()?, &request, progress).await?;
+    write_stdout(&match format {
+        Format::Json => {
+            let mut document = serde_json::to_string_pretty(&simulation)
+                .map_err(|error| sororewind::RewindError::Output(error.to_string()))?;
+            document.push('\n');
+            document
+        }
+        _ => {
+            let color = render::use_color(cli.color_choice(), &render::ColorEnv::current());
+            render::simulation(
+                &simulation,
+                color,
+                Detail::from_flags(cli.verbose, cli.trace),
+            )
+        }
+    })
 }
 
 async fn inspect(cli: &Cli, stage: sororewind::pipeline::InspectStage) -> Result<()> {

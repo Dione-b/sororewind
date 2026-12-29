@@ -56,6 +56,8 @@ pub mod report;
 #[doc(hidden)]
 pub mod rpc;
 #[doc(hidden)]
+pub mod simulate;
+#[doc(hidden)]
 pub mod spec;
 #[doc(hidden)]
 pub mod state;

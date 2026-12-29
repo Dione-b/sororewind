@@ -250,6 +250,21 @@ impl Story {
     }
 }
 
+/// The error each `error` diagnostic carries, oldest first.
+pub(crate) fn errors(events: &[DiagnosticEvent]) -> Vec<ScError> {
+    events
+        .iter()
+        .filter_map(|event| {
+            let (topics, _) = event_parts(&event.event);
+            topics
+                .first()
+                .and_then(symbol)
+                .filter(|kind| kind == "error")?;
+            topics.get(1).and_then(sc_error)
+        })
+        .collect()
+}
+
 /// The message of the `error` diagnostic the host emits, from the caller,
 /// when a `try_call` returns the callee's error instead of failing.
 const TRY_CALL_FAILED: &str = "contract try_call failed";

@@ -31,16 +31,17 @@ the narrated call tree up to the point of failure.",
         sororewind 3f9a...c21 --network mainnet\n  \
         sororewind 3f9a...c21 --trace\n  \
         sororewind 3f9a...c21 --json\n  \
-        sororewind 3f9a...c21 --wasm-debug ./vault.wasm -v\n\n\
+        sororewind 3f9a...c21 --wasm-debug ./vault.wasm -v\n  \
+        sororewind --envelope AAAAAg...\n\n\
         EXIT CODES:\n  \
-        0  the replay matched the network's recorded result\n  \
+        0  the replay matched the network's recorded result, or the refused simulation was explained\n  \
         1  sororewind could not replay the transaction (bad input, RPC error, ...)\n  \
         2  the replay ran but diverged from the network"
 )]
 pub struct Cli {
     /// Hash of the failed transaction (hex, with or without 0x). Optional with
     /// --fixture, which records the hash it was made for
-    #[arg(required_unless_present_any = ["fixture", "completions", "man"])]
+    #[arg(required_unless_present_any = ["fixture", "envelope", "completions", "man"])]
     pub tx_hash: Option<TxHash>,
 
     /// Network the transaction lives on; selects the default RPC endpoint and
@@ -131,6 +132,12 @@ pub struct Cli {
     /// Replay from a recorded RPC fixture directory instead of the network
     #[arg(long, value_name = "DIR")]
     pub fixture: Option<PathBuf>,
+
+    /// Diagnose an unsent transaction (a TransactionEnvelope in base64 XDR)
+    /// that the RPC refuses in simulation. It is simulated, never submitted,
+    /// and there is no network result to compare with. Text and JSON output
+    #[arg(long, value_name = "XDR", conflicts_with_all = ["tx_hash", "fixture", "record", "stage", "what_if_protocol"])]
+    pub envelope: Option<String>,
 
     /// Record the run's RPC responses as a fixture in this directory. It is
     /// written in one step once the replay has run; a run that fails leaves
@@ -560,8 +567,8 @@ impl Cli {
         }
     }
 
-    /// Build a new live client so a configured deadline applies to this poll.
-    pub fn watch_rpc(&self) -> Result<RpcClient> {
+    /// Build a new live client, so a configured deadline starts with it.
+    pub fn live_rpc(&self) -> Result<RpcClient> {
         Ok(self.wrap_live_transport(self.live_transport()?))
     }
 

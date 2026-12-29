@@ -21,6 +21,10 @@ and can change between releases.
   not authorized (`token-deauthorized`).
 - `diagnostic.details.hostMessage`, and a `message` line in the compact
   output, for Stellar Asset Contract errors.
+- `--envelope <XDR>` diagnoses an unsent transaction that the RPC refuses in
+  simulation. There is no network result to compare with, and the output says
+  so. For the library, `RewindError`, `Step` and `diagnostic::EvidenceSource`
+  have new variants.
 
 ### Changed
 

@@ -214,9 +214,15 @@ pub(crate) fn lookup(inputs: &Inputs<'_>) -> Option<(Guidance, &'static str)> {
     // A divergence can still support advice about the recorded result code,
     // but its local exception may not be the exception the network saw.
     let failure = inputs.failure.filter(|_| inputs.fidelity.matches);
+    find(inputs.result.onchain.code, failure)
+}
+
+/// The guidance for a result code and a failure, and the report field it
+/// rests on.
+pub(crate) fn find(result: &str, failure: Option<&Failure>) -> Option<(Guidance, &'static str)> {
     CATALOG
         .iter()
-        .find(|entry| entry.pattern.matches(inputs.result.onchain.code, failure))
+        .find(|entry| entry.pattern.matches(result, failure))
         .map(|entry| {
             let evidence = match entry.pattern {
                 Pattern::Result(_) => "result.onchain",
@@ -241,12 +247,7 @@ mod tests {
             .unwrap();
         failure.name = Some(name.to_string());
         failure.name_origin = Some(origin.to_string());
-        CATALOG
-            .iter()
-            .find(|entry| entry.pattern.matches("trapped", Some(&failure)))
-            .unwrap()
-            .guidance
-            .id
+        find("trapped", Some(&failure)).unwrap().0.id
     }
 
     #[test]

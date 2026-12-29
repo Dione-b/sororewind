@@ -35,7 +35,7 @@ async fn watch(cli: &mut Cli, args: WatchArgs) -> Result<()> {
     super::init_logging(cli.verbose);
     cli.load_config()?;
 
-    let initial = cli.watch_rpc()?;
+    let initial = cli.live_rpc()?;
     let passphrase = initial.network().await?.passphrase;
     let actual = NetworkId::from_passphrase(&passphrase);
     if let Some(expected) = cli.network
@@ -93,7 +93,7 @@ async fn tick(
     after: Option<u32>,
     output: Option<&Path>,
 ) -> Result<u32> {
-    let rpc = cli.watch_rpc()?;
+    let rpc = cli.live_rpc()?;
     if rpc.network().await?.passphrase != passphrase {
         return Err(RewindError::Rpc {
             origin: rpc.origin(),

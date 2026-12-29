@@ -157,6 +157,20 @@ pub struct NetworkInfo {
     pub passphrase: String,
 }
 
+/// `simulateTransaction`, as far as a refused call needs it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulateResponse {
+    /// Why the simulation failed; `None` when it succeeded.
+    #[serde(default)]
+    pub error: Option<String>,
+    /// The host's diagnostic events, in base64 XDR.
+    #[serde(default)]
+    pub events: Vec<String>,
+    /// The latest ledger the RPC knew.
+    pub latest_ledger: u32,
+}
+
 /// `getHealth`. Every field is optional on the wire: a field the RPC leaves
 /// out is `None`, never a made-up zero.
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -316,6 +330,16 @@ impl RpcClient {
     /// `getNetwork`: the passphrase of the network the RPC serves.
     pub async fn network(&self) -> Result<NetworkInfo> {
         self.call("getNetwork", json!({})).await
+    }
+
+    /// `simulateTransaction` for an envelope in base64 XDR. It runs on the
+    /// RPC's latest ledger and submits nothing.
+    pub async fn simulate_transaction(&self, envelope: &str) -> Result<SimulateResponse> {
+        self.call(
+            "simulateTransaction",
+            json!({ "transaction": envelope, "xdrFormat": "base64" }),
+        )
+        .await
     }
 
     /// `getTransaction` for `hash`. A hash the RPC does not know comes back as

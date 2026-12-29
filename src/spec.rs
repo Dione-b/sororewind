@@ -239,9 +239,10 @@ pub struct ContractWasm {
 /// Fetch the WASM behind a contract: its instance entry tells us the code
 /// hash, the code entry gives us the bytes. Both are usually already in the
 /// footprint; when they are not, they are one `getLedgerEntries` away each.
+/// Without a `state` (a simulation has none) both come from the RPC.
 pub async fn contract_wasm(
     rpc: &RpcClient,
-    state: &Reconstructed,
+    state: Option<&Reconstructed>,
     contract_id: &ContractId,
 ) -> Result<ContractCode> {
     let instance_key = LedgerKey::ContractData(LedgerKeyContractData {
@@ -270,7 +271,7 @@ pub async fn contract_wasm(
     // A reconstructed slot carries evidence about whether code was present.
     // A disk hit is only useful when the code was outside that footprint.
     let cache = match rpc.cache_dir() {
-        Some(root) if state.slot(&code_key_xdr).is_none() => rpc
+        Some(root) if state.is_none_or(|state| state.slot(&code_key_xdr).is_none()) => rpc
             .network()
             .await
             .ok()
@@ -309,17 +310,19 @@ pub async fn contract_wasm(
 /// entry was written at or after the transaction's ledger.
 async fn fetch_entry(
     rpc: &RpcClient,
-    state: &Reconstructed,
+    state: Option<&Reconstructed>,
     key: &LedgerKey,
 ) -> Result<(LedgerEntry, bool)> {
     let key_xdr = codec::encode(key, "a ledger key")?;
-    let tx_ledger = state.ledger_info.sequence_number;
+    let tx_ledger = state.map(|state| state.ledger_info.sequence_number);
 
-    if let Some(slot) = state.slot(&key_xdr) {
+    if let Some(state) = state
+        && let Some(slot) = state.slot(&key_xdr)
+    {
         let entry = slot.entry.clone().ok_or(RewindError::ContractCode {
             reason: "the entry is no longer on the ledger",
         })?;
-        return Ok((entry, slot.value_drifted(tx_ledger)));
+        return Ok((entry, slot.value_drifted(state.ledger_info.sequence_number)));
     }
 
     let keys = [codec::b64_encode(&key_xdr)];
@@ -331,7 +334,9 @@ async fn fetch_entry(
             .ok_or(RewindError::ContractCode {
                 reason: "the RPC has no such entry; the contract may have been archived",
             })?;
-    let changed = raw.last_modified_ledger_seq.is_some_and(|m| m >= tx_ledger);
+    let changed = tx_ledger
+        .zip(raw.last_modified_ledger_seq)
+        .is_some_and(|(ran, modified)| modified >= ran);
     Ok((codec::assemble_entry(&raw)?, changed))
 }
 

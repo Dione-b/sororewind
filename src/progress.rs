@@ -22,6 +22,9 @@ pub enum Step {
     RebuildingHistory,
     /// Running the transaction on the embedded host.
     Replaying,
+    /// Asking the RPC to simulate an unsent transaction; the only stage of
+    /// such a run.
+    Simulating,
 }
 
 impl fmt::Display for Step {
@@ -32,6 +35,7 @@ impl fmt::Display for Step {
             Step::FetchingEntries { count } => write!(f, "fetching {count} ledger entries"),
             Step::RebuildingHistory => f.write_str("rebuilding the state it ran against"),
             Step::Replaying => f.write_str("replaying"),
+            Step::Simulating => f.write_str("simulating the transaction"),
         }
     }
 }

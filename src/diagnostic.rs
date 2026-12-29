@@ -167,7 +167,8 @@ pub struct Location {
 #[serde(rename_all = "camelCase")]
 pub struct Details {
     /// The result code the network recorded: `trapped`,
-    /// `resource_limit_exceeded`, …
+    /// `resource_limit_exceeded`, …; `simulation_failed` for a call refused
+    /// in simulation.
     pub result: &'static str,
     /// The host error as `category/Code` (`storage/ExceededLimit`), or the
     /// category alone for contract errors.
@@ -216,7 +217,8 @@ pub struct CausedBy {
 #[serde(rename_all = "camelCase")]
 pub struct Evidence {
     /// `host_diagnostic` when the host error from a matching replay was
-    /// used, `result_code` when only the network's result code was.
+    /// used, `result_code` when only the network's result code was,
+    /// `rpc_simulation` for a call refused in simulation.
     pub source: EvidenceSource,
     /// The replay reproduced the network's outcome. It does not mean every
     /// detail above was compared with the network's.
@@ -239,6 +241,10 @@ pub enum EvidenceSource {
     HostDiagnostic,
     /// The result code the network recorded.
     ResultCode,
+    /// The host error an RPC reported while simulating an unsent
+    /// transaction: there is no network result to compare it with.
+    #[serde(rename = "rpc_simulation")]
+    Simulation,
 }
 
 /// Whether the replay reproduced the network's outcome, in a line.
@@ -292,6 +298,26 @@ pub fn derive(inputs: &Inputs<'_>) -> Diagnostic {
     // As in the catalog: after a divergence the replay's error need not be
     // the one the network saw.
     let failure = inputs.failure.filter(|_| inputs.fidelity.matches);
+    let source = if failure.is_some() {
+        EvidenceSource::HostDiagnostic
+    } else {
+        EvidenceSource::ResultCode
+    };
+    build(result, failure, source, inputs.fidelity.matches)
+}
+
+/// The diagnostic of a call the RPC refused in simulation.
+pub(crate) fn simulated(failure: &Failure) -> Diagnostic {
+    let source = EvidenceSource::Simulation;
+    build("simulation_failed", Some(failure), source, false)
+}
+
+fn build(
+    result: &'static str,
+    failure: Option<&Failure>,
+    source: EvidenceSource,
+    outcome_reproduced: bool,
+) -> Diagnostic {
     let code = classify(result, failure);
     let mut details = Details {
         result,
@@ -305,7 +331,7 @@ pub fn derive(inputs: &Inputs<'_>) -> Diagnostic {
         };
         fill(&mut details, code, failure);
     }
-    let guidance = crate::catalog::lookup(inputs).map(|(guidance, _)| guidance);
+    let guidance = crate::catalog::find(result, failure).map(|(guidance, _)| guidance);
     Diagnostic {
         code,
         severity: Level::Error,
@@ -316,12 +342,8 @@ pub fn derive(inputs: &Inputs<'_>) -> Diagnostic {
         cause: guidance.as_ref().map(|guidance| guidance.explanation),
         help: guidance.and_then(|guidance| guidance.checks.first().copied()),
         evidence: Evidence {
-            source: if failure.is_some() {
-                EvidenceSource::HostDiagnostic
-            } else {
-                EvidenceSource::ResultCode
-            },
-            outcome_reproduced: inputs.fidelity.matches,
+            source,
+            outcome_reproduced,
             footprint_verified: (code == Code::FootprintViolation).then_some(false),
             help_verified: false,
         },
