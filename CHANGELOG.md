@@ -14,6 +14,8 @@ and can change between releases.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
 ### Added
 
 - Specific guidance for two Stellar Asset Contract failures: a balance lower
