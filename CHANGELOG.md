@@ -14,6 +14,11 @@ and can change between releases.
 
 ## [Unreleased]
 
+### Security
+
+- Updated `url`, `serde_json` and the hosts' `curve25519-dalek` to versions
+  without known advisories.
+
 ## [0.4.2] - 2026-11-21
 
 ### Fixed
