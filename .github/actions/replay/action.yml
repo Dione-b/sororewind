@@ -2,7 +2,7 @@ name: Replay Soroban failures
 description: Replay failed Soroban transactions and publish the reports
 inputs:
   version:
-    description: Exact sororewind release tag such as v0.2.0
+    description: Exact sororewind release tag such as v0.4.2
     required: true
   hashes:
     description: Whitespace-separated transaction hashes

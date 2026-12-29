@@ -146,6 +146,13 @@ version tag such as `v0.2.0` is pushed. The release notes come from the
 matching section of `CHANGELOG.md`, so move the `Unreleased` entries under the
 new version heading before tagging.
 
+The replay Action's version is pinned in two places:
+
+- the README example, in the release commit: `tests/release.rs` checks it
+  against `Cargo.toml`;
+- the `replay-action` job in `.github/workflows/ci.yml`, right after the
+  release is published, because the job downloads that release.
+
 ## Pull requests
 
 Keep a pull request to one change, and say in the description how you checked

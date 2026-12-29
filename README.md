@@ -275,7 +275,7 @@ jobs:
     steps:
       - uses: Dione-b/sororewind/.github/actions/replay@master
         with:
-          version: v0.2.0
+          version: v0.4.2
           network: testnet
           hashes: ${{ inputs.transaction_hash }}
 ```
